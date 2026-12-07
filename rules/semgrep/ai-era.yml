@@ -1,0 +1,126 @@
+# Custom Semgrep rules for patterns that AI coding assistants commonly produce
+# or that are specific to apps that embed LLMs. They run alongside the Semgrep
+# registry pack (p/default) and work offline.
+rules:
+  - id: llm-output-to-code-execution
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Output from an LLM call reaches code/shell/SQL execution. Model output is attacker-influenced
+      (prompt injection) and must be validated or constrained before it is executed (OWASP LLM05 /
+      Agentic ASI05).
+    metadata: {cwe: "CWE-94", category: security, owasp-llm: "LLM05:2025 Improper Output Handling"}
+    pattern-sources:
+      - pattern: $C.chat.completions.create(...)
+      - pattern: $C.messages.create(...)
+      - pattern: $C.responses.create(...)
+      - pattern: $C.generate_content(...)
+      - pattern: $C.invoke(...)
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: $CUR.execute(...)
+      - pattern: $CUR.executescript(...)
+
+  - id: python-sql-string-building
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL statement built with string formatting and passed to execute(). Use parameterised queries
+      (cursor.execute(sql, params)).
+    metadata: {cwe: "CWE-89", category: security}
+    pattern-either:
+      - pattern: $CUR.execute(f"...", ...)
+      - pattern: $CUR.execute("..." % $X, ...)
+      - pattern: $CUR.execute("..." + $X, ...)
+      - pattern: $CUR.execute($S.format(...), ...)
+      - patterns:
+          - pattern-inside: |
+              $Q = f"..."
+              ...
+          - pattern: $CUR.execute($Q, ...)
+
+  - id: python-shell-injection
+    languages: [python]
+    severity: ERROR
+    message: Shell command built from a variable with shell=True or os.system. Pass an argument list without a shell.
+    metadata: {cwe: "CWE-78", category: security}
+    pattern-either:
+      - pattern: subprocess.$F(f"...", ..., shell=True, ...)
+      - pattern: subprocess.$F("..." + $X, ..., shell=True, ...)
+      - pattern: subprocess.$F("..." % $X, ..., shell=True, ...)
+      - pattern: os.system(f"...")
+      - pattern: os.system("..." + $X)
+
+  - id: python-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Unsafe deserialisation of potentially untrusted data. Use json or yaml.safe_load.
+    metadata: {cwe: "CWE-502", category: security}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.load($X)
+      - pattern: yaml.load($X, Loader=yaml.Loader)
+      - pattern: yaml.load($X, Loader=yaml.UnsafeLoader)
+
+  - id: python-tls-verification-disabled
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification disabled. AI assistants often add verify=False to "fix" SSL errors.
+    metadata: {cwe: "CWE-295", category: security}
+    pattern: requests.$F(..., verify=False, ...)
+
+  - id: flask-debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: Flask debug mode exposes an interactive debugger (remote code execution) if deployed.
+    metadata: {cwe: "CWE-489", category: security}
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: js-command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Shell command built from a variable. Use execFile/spawn with an argument array.
+    metadata: {cwe: "CWE-78", category: security}
+    pattern-either:
+      - pattern: require("child_process").exec(`...${$X}...`, ...)
+      - pattern: child_process.exec(`...${$X}...`, ...)
+      - pattern: exec(`...${$X}...`, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+
+  - id: js-eval-of-dynamic-input
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval/new Function on dynamic input allows code injection.
+    metadata: {cwe: "CWE-95", category: security}
+    pattern-either:
+      - pattern: eval($X)
+      - pattern: new Function(...)
+
+  - id: java-sql-string-concatenation
+    languages: [java]
+    severity: ERROR
+    message: SQL built by string concatenation is passed to a JDBC execute method. Use a PreparedStatement with ? parameters.
+    metadata: {cwe: "CWE-89", category: security}
+    pattern-either:
+      - pattern: (java.sql.Statement $S).executeQuery("..." + $X + ...)
+      - pattern: (java.sql.Statement $S).execute("..." + $X + ...)
+      - pattern: (java.sql.Statement $S).executeUpdate("..." + $X + ...)
+      - pattern: $S.executeQuery("..." + $X + ...)
+      - pattern: $C.prepareStatement("..." + $X + ...)
+
+  - id: java-command-injection
+    languages: [java]
+    severity: ERROR
+    message: Shell command built from a variable. Pass a fixed argument array without "sh -c", and validate the input.
+    metadata: {cwe: "CWE-78", category: security}
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec("..." + $X + ...)
+      - pattern: Runtime.getRuntime().exec(new String[] {"sh", "-c", "..." + $X + ...})
+      - pattern: Runtime.getRuntime().exec(new String[] {"bash", "-c", "..." + $X + ...})
+      - pattern: new ProcessBuilder("sh", "-c", "..." + $X + ...)

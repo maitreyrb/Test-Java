@@ -1,0 +1,53 @@
+# AI Security Gate - default policy (policy-as-code).
+# Agents recommend; this file decides. A repository can override any key by
+# committing .github/security-gate.yml (changes to that file should require
+# security-team review via CODEOWNERS).
+version: 1
+
+# enforce: a blocking finding fails the check. advisory: report only (use for rollout).
+mode: enforce
+
+# Severities that block a merge. Agent-written changes get a stricter bar,
+# because nobody may have read every line.
+block_severities:
+  default: [critical, high]
+  ai_authored: [critical, high, medium]
+
+# These categories are never sent to the AI for a verdict and can never be
+# dismissed by it - a human must fix or grant an exception.
+never_dismissable_categories:
+  - secret                 # gitleaks
+  - malicious-dependency   # hallucinated / malicious packages (dependency gatekeeper)
+  - agent-config           # hooks, MCP servers, rules files, hidden Unicode
+
+# Categories the triage agent may judge (true/false positive) with code context.
+llm_triage_categories: [sast, ai-review, ci-config, dependency]
+
+llm_dismissal:
+  enabled: true
+  min_confidence: 0.85        # AI must be this sure to dismiss
+  allow_on_ai_authored: false # never let AI dismiss findings in AI-written code
+  max_severity: high          # AI can never dismiss a critical
+
+# "uncertain" AI verdicts count as real findings.
+uncertain_blocks: true
+
+# A human adds this label to accept the risk; the exception is recorded in the PR report.
+exception_label: security-exception-approved
+
+# Minimum age before a brand-new package or version may be added.
+dependency_cooldown_hours: 72
+
+# AI PR reviewer findings below this confidence are discarded.
+ai_review_min_confidence: 0.7
+
+# Only findings in files this PR changes can block. Whole-repo scanners (osv-scanner, zizmor)
+# still list older problems in the report as "pre-existing" so the backlog stays visible.
+new_code_only: true
+
+# Paths never scanned or enforced (glob). Keep this list short and reviewed.
+exclude_paths:
+  - "agents/tests/fixtures/*"
+  - "agents/tests/fixtures/**"
+  - "**/node_modules/**"
+  - "vendor/**"

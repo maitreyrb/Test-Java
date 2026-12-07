@@ -27,3 +27,9 @@
 terraform.tfstate
 terraform.tfstate.backup
 terraform.tfstate.lock
+
+### AI Security Gate ###
+__pycache__/
+*.pyc
+.pytest_cache/
+.aisecgate-out/
