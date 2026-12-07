@@ -121,3 +121,11 @@ def test_markdown_prose_is_not_a_command(make_repo):
                                                         "```bash\npip install totally-made-up-sdk\n```\n"})
     names = [r.name for r in dg.collect_new_dependencies(load_context(repo, base, head))]
     assert names == ["totally-made-up-sdk"]
+
+
+def test_established_lookalike_is_informational():
+    meta = {"info": {"version": "2.17.1"},
+            "releases": {f"2.{i}.0": [{"upload_time_iso_8601": iso(5000 - i)}] for i in range(12)}}
+    meta["releases"]["2.17.1"] = [{"upload_time_iso_8601": iso(100)}]
+    out = dg.check_dependency(ref("httpx2", spec="==2.17.1"), FakeRegistry(pypi={"httpx2": meta}), 72)
+    assert [(f.rule_id, f.severity) for f in out] == [("DEP005", "low")]

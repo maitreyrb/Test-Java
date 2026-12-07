@@ -319,6 +319,7 @@ def check_dependency(ref: DepRef, reg: RegistryClient, cooldown_hours: float) ->
         return found
 
     if ref.ecosystem == "npm":
+        n_releases = len(meta.get("versions") or {})
         created = _parse_time((meta.get("time") or {}).get("created"))
         version = _pick_npm_version(meta, ref.spec)
         v_time = _parse_time((meta.get("time") or {}).get(version or ""))
@@ -334,6 +335,7 @@ def check_dependency(ref: DepRef, reg: RegistryClient, cooldown_hours: float) ->
                    for f in files]
         uploads = [u for u in uploads if u]
         created = min(uploads) if uploads else None
+        n_releases = len([v for v, files in (meta.get("releases") or {}).items() if files])
         version = (meta.get("info") or {}).get("version")
         exact = re.match(r"^==\s*([^\s,;]+)$", ref.spec.strip())
         if exact:
@@ -358,8 +360,15 @@ def check_dependency(ref: DepRef, reg: RegistryClient, cooldown_hours: float) ->
 
     target = typosquat_target(ref.ecosystem, ref.name)
     if target and not ref.changed_version_only:
-        add("DEP005", "high", f"{label} is very close to the popular package '{target}'. Possible typosquat or "
-            "AI misspelling; confirm this is the package you intended.", similar_to=target)
+        # Typosquats are young and thin. An established package with a long release history that merely
+        # looks similar (e.g. httpx2 vs httpx) is reported for awareness but does not block.
+        established = (age is not None and age > 180 * 24) and n_releases >= 10
+        add("DEP005", "low" if established else "high",
+            f"{label} is very close to the popular package '{target}'. "
+            + ("It is established (%d releases, first published %.0f days ago), so this is informational."
+               % (n_releases, age / 24) if established else
+               "Possible typosquat or AI misspelling; confirm this is the package you intended."),
+            similar_to=target, releases=n_releases)
 
     try:
         mal = reg.osv_malicious(ref.ecosystem, ref.name)
