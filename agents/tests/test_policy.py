@@ -55,3 +55,18 @@ def test_new_code_only_keeps_backlog_visible_but_not_blocking():
     assert d.result == "fail" and d.blocking == [new] and d.preexisting == [old]
     d2 = decide([old], DEFAULT_POLICY, False, [], changed_files=["README.md"])
     assert d2.result == "pass" and len(d2.preexisting) == 1
+
+
+def test_absolute_sarif_paths_become_repo_relative(tmp_path):
+    import json
+    from aisecgate.findings import load_sarif, normalise_sarif_paths
+    repo = tmp_path / "target"
+    repo.mkdir()
+    (repo / "pom.xml").write_text("<project/>")
+    sarif = tmp_path / "osv.sarif"
+    sarif.write_text(json.dumps({"runs": [{"tool": {"driver": {"name": "osv-scanner"}}, "results": [
+        {"ruleId": "CVE-1", "level": "error", "message": {"text": "x"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": f"file://{repo}/pom.xml"}}}]}]}]}))
+    assert load_sarif(sarif, repo)[0].path == "pom.xml"
+    assert normalise_sarif_paths(sarif, repo) == 1
+    assert load_sarif(sarif)[0].path == "pom.xml"

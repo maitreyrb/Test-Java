@@ -145,6 +145,9 @@ jobs:
             echo "skipped (no workflows)" > out/status/zizmor.txt
           fi
 
+      - name: Normalise scanner paths
+        run: python -m aisecgate normalize --repo target out/*.sarif
+
       - name: Agent - dependency gatekeeper (hallucinated, new, typosquat, malicious packages)
         run: |
           python -m aisecgate deps --repo target --base "$BASE_SHA" --head "$HEAD_SHA" \
