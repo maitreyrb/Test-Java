@@ -43,7 +43,7 @@ Deterministic scanners: [gitleaks](https://github.com/gitleaks/gitleaks) (secret
 
 - **AI can't merge, push or post.** The Claude job has a read-only `GITHUB_TOKEN`; only the non-AI `decide` job can
   comment. A prompt injection in the PR can at most change AI text, and the policy limits what that text can do.
-- **AI can't dismiss what matters.** Secrets, malicious/hallucinated packages and agent-config findings are never sent
+- **AI can't dismiss what matters.** Leaked secrets, malicious or hallucinated packages, and agent-config findings are never sent
   to the model for a verdict. Elsewhere, an AI "false positive" is accepted only at ≥0.85 confidence, never for a
   critical, and never on AI-authored changes.
 - **Stricter bar for AI-written code.** Commits with AI co-author trailers (Claude, Copilot, Cursor, Codex, Gemini,

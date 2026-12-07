@@ -83,6 +83,43 @@ def normalise_severity(value: Any, default: str = "medium") -> str:
     return {"moderate": "medium", "error": "high", "warning": "medium"}.get(v, default)
 
 
+def relativize(uri: str, repo_dir: str | Path | None) -> str:
+    """Turn absolute or prefixed SARIF URIs (osv-scanner reports absolute paths) into repo-relative paths."""
+    path = uri.removeprefix("file://")
+    if not repo_dir or not path:
+        return path
+    root = str(Path(repo_dir).resolve())
+    if path.startswith(root + "/"):
+        return path[len(root) + 1:]
+    name = Path(root).name
+    if path.startswith(name + "/") and not (Path(root) / path).exists() and (Path(root) / path[len(name) + 1:]).exists():
+        return path[len(name) + 1:]
+    return path
+
+
+def normalise_sarif_paths(path: str | Path, repo_dir: str | Path) -> int:
+    """Rewrite artifact URIs in a SARIF file in place so they are relative to the repository root."""
+    p = Path(path)
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return 0
+    changed = 0
+    for run in doc.get("runs", []) or []:
+        for res in run.get("results", []) or []:
+            for loc in res.get("locations", []) or []:
+                art = (loc.get("physicalLocation") or {}).get("artifactLocation") or {}
+                if art.get("uri"):
+                    new = relativize(art["uri"], repo_dir)
+                    if new != art["uri"]:
+                        art["uri"] = new
+                        art.pop("uriBaseId", None)
+                        changed += 1
+    if changed:
+        p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    return changed
+
+
 def _tool_key(name: str) -> str:
     n = name.lower()
     for key in TOOL_CATEGORY:
@@ -91,7 +128,7 @@ def _tool_key(name: str) -> str:
     return n
 
 
-def load_sarif(path: str | Path) -> list[Finding]:
+def load_sarif(path: str | Path, repo_dir: str | Path | None = None) -> list[Finding]:
     """Parse any SARIF file into Findings. Unknown fields are ignored."""
     p = Path(path)
     if not p.exists() or p.stat().st_size == 0:
@@ -122,7 +159,7 @@ def load_sarif(path: str | Path) -> list[Finding]:
             locs = res.get("locations") or []
             if locs:
                 phys = locs[0].get("physicalLocation") or {}
-                path = ((phys.get("artifactLocation") or {}).get("uri") or "").removeprefix("file://")
+                path = relativize((phys.get("artifactLocation") or {}).get("uri") or "", repo_dir)
                 region = phys.get("region") or {}
                 line = int(region.get("startLine") or 0)
                 snippet = ((region.get("snippet") or {}).get("text") or "")[:400]

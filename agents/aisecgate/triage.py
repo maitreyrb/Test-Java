@@ -56,10 +56,10 @@ SCHEMA: dict[str, Any] = {
 }
 
 
-def load_all(sarif_dir: str | Path) -> list[Finding]:
+def load_all(sarif_dir: str | Path, repo_dir: str | Path | None = None) -> list[Finding]:
     out: list[Finding] = []
     for p in sorted(Path(sarif_dir).glob("*.sarif")):
-        out.extend(load_sarif(p))
+        out.extend(load_sarif(p, repo_dir))
     return out
 
 
@@ -111,7 +111,7 @@ def _clamp(original: str, proposed: str | None) -> str:
 
 def run(ctx: PRContext, llm: ClaudeClient, sarif_dir: str | Path, eligible_categories: list[str],
         exclude=lambda p: False) -> tuple[list[Finding], dict[str, Any]]:
-    findings = [f for f in dedupe(load_all(sarif_dir)) if not exclude(f.path)]
+    findings = [f for f in dedupe(load_all(sarif_dir, ctx.repo_dir)) if not exclude(f.path)]
     eligible = [f for f in findings if f.category in eligible_categories]
     for f in findings:
         if f.category not in eligible_categories:
