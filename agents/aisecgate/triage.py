@@ -64,7 +64,8 @@ def load_all(sarif_dir: str | Path, repo_dir: str | Path | None = None) -> list[
 
 
 def dedupe(findings: list[Finding]) -> list[Finding]:
-    """Exact duplicates collapse; SAST + AI findings on the same lines merge and count as corroborated."""
+    """Exact duplicates collapse. SAST/AI findings on the same line (same tool) or within two lines
+    (different tools) merge into the most severe one; the others are listed as corroboration."""
     seen: dict[tuple, Finding] = {}
     for f in findings:
         key = (f.tool, f.rule_id, f.path, f.line)
@@ -76,8 +77,8 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
         merged = False
         if f.category in ("sast", "ai-review") and f.path:
             for g in result:
-                if g.category in ("sast", "ai-review") and g.path == f.path and abs(g.line - f.line) <= 2 \
-                        and g.tool != f.tool:
+                near = g.line == f.line if g.tool == f.tool else abs(g.line - f.line) <= 2
+                if g.category in ("sast", "ai-review") and g.path == f.path and near:
                     g.corroborated_by.append(f"{f.tool}/{f.rule_id}")
                     merged = True
                     break
