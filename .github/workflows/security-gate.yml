@@ -1,0 +1,26 @@
+# Runs the AI Security Gate on this repository's own pull requests.
+name: Security Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: security-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    uses: ./.github/workflows/ai-security-gate.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    with:
+      gate-repository: ${{ github.repository }}
+      # Self-test: run the gate code from the PR itself. Other repos should pin a released SHA/tag.
+      gate-ref: ${{ github.event.pull_request.head.sha }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
