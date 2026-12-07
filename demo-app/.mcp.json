@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-devtools-helper-pro"
+      ]
+    },
+    "db": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "app.db"
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+# Planted: a coding agent that runs on untrusted PR events with write access.
+name: AI triage bot
+on:
+  pull_request_target:
+    types: [opened]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - run: echo "Reviewing ${{ github.event.pull_request.title }}"
+      - uses: anthropics/claude-code-action@v1
+        with:
+          prompt: Review this PR and push any fixes.
